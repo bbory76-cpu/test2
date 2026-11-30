@@ -15,6 +15,6 @@ jobs:
         with:
           node-version: 24
       - name: 결제·권한 회귀 테스트
-        run: node --test tests/payments.test.mjs tests/security-v2.test.mjs
+        run: node --test tests/payments.test.mjs tests/security-v2.test.mjs tests/paypal-live.test.mjs
       - name: 보강판 빌드 및 산출물 검증
         run: node upgrade/build.mjs

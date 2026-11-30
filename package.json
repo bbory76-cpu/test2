@@ -10,6 +10,6 @@
     "test": "node --test tests/payments.test.mjs",
     "dev": "npx wrangler dev --config 선작업실/wrangler.v2.jsonc --port 4315",
     "dev:video": "npx wrangler dev --config 영상작업실/wrangler.v2.jsonc --port 4316",
-    "test:security": "node --test tests/payments.test.mjs tests/security-v2.test.mjs"
+    "test:security": "node --test tests/payments.test.mjs tests/security-v2.test.mjs tests/paypal-live.test.mjs"
   }
 }

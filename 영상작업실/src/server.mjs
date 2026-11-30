@@ -619,3 +619,17 @@ export function makeWorker(assets){
   };
 }
 export {PLANS,HttpError,json,safeJson,sign,verify,cookies,cookie,readiness,input,paypalRequest,tossLookup,readTextLimited,firebaseReady,firebaseAuthRequest,fsGet,fsSet,fsCreateUnique};
+
+// 실제 결제는 별도 Live 자격증명과 명시적인 활성화 설정이 함께 있을 때만 사용합니다.
+function paypalEnvironment(env){return env.PAYPAL_ENV==='live'&&env.PAYPAL_LIVE_ENABLED==='true'?'live':'sandbox'}
+function paypalApprovalHost(env){return paypalEnvironment(env)==='live'?'www.paypal.com':'www.sandbox.paypal.com'}
+function paypalApiBase(env){if(env.PAYPAL_ENV==='live'&&env.PAYPAL_LIVE_ENABLED!=='true')throw new HttpError('실결제 활성화 설정이 필요합니다.',503);return paypalEnvironment(env)==='live'?'https://api-m.paypal.com':'https://api-m.sandbox.paypal.com'}
+const sandboxReadinessV2=readiness;
+readiness=function(env){const base=sandboxReadinessV2(env),secure=Boolean(env.SESSION_SECRET?.length>=32),live=paypalEnvironment(env)==='live',credentials=live?Boolean(env.PAYPAL_LIVE_CLIENT_ID&&env.PAYPAL_LIVE_CLIENT_SECRET):Boolean(env.PAYPAL_CLIENT_ID&&env.PAYPAL_CLIENT_SECRET),allowed=env.PAYPAL_ENV==='sandbox'||live;return{...base,firebase:firebaseReady(env).auth,paypal:secure&&allowed&&credentials,paypalWebhook:secure&&allowed&&credentials&&Boolean(live?env.PAYPAL_LIVE_WEBHOOK_ID:env.PAYPAL_WEBHOOK_ID),paypalMode:live?'live':'sandbox'}};
+paypalToken=async function(env){const live=paypalEnvironment(env)==='live',client=live?env.PAYPAL_LIVE_CLIENT_ID:env.PAYPAL_CLIENT_ID,secret=live?env.PAYPAL_LIVE_CLIENT_SECRET:env.PAYPAL_CLIENT_SECRET;if(!client||!secret)throw new HttpError('페이팔 연결 설정이 필요합니다.',503);const r=await fetch(paypalApiBase(env)+'/v1/oauth2/token',{method:'POST',headers:{Authorization:'Basic '+btoa(client+':'+secret),'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=client_credentials',signal:AbortSignal.timeout(15000)});const j=await safeJson(r,'페이팔 인증 응답을 확인하지 못했습니다.');if(!r.ok||!j.access_token)throw new HttpError('페이팔 계정 연결을 확인해 주세요.',502);return j.access_token};
+paypalRequest=async function(path,env,method='GET',body,requestId){if(!/^\/v[12]\/[a-zA-Z0-9/_-]+$/.test(path))throw new HttpError('허용되지 않은 페이팔 API 경로입니다.');const token=await paypalToken(env);const r=await fetch(paypalApiBase(env)+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',...(requestId?{'PayPal-Request-Id':requestId}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});return{ok:r.ok,value:await safeJson(r,'페이팔 응답을 확인하지 못했습니다.')}};
+export {paypalEnvironment,paypalApprovalHost,paypalApiBase};
+
+// 통합 검사에서 생성한 임시 계정 기록만 정리할 때 사용하는 서버 전용 유틸리티입니다.
+async function fsDelete(env,docPath){const token=await googleAccessToken(env);const r=await fetch(fsBase(env)+'/'+docPath,{method:'DELETE',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(!r.ok&&r.status!==404)throw new HttpError('Firestore 정리에 실패했습니다.',502)}
+export {fsDelete};

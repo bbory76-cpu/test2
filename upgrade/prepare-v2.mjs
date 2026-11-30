@@ -21,3 +21,10 @@ for(const folder of ['선작업실','영상작업실']){
  await writeFile(path.join(dir,'scripts/build-app.mjs'),"import './build-v2.mjs';\n");
  await writeFile(path.join(dir,'scripts/validate-artifact.mjs'),"import '../../upgrade/validate.mjs';\n");
 }
+
+// 결제 환경에 맞는 문구 보강은 기존 결제 스크립트 뒤에 적용합니다.
+for(const folder of ['선작업실','영상작업실']){
+ const file=path.join(root,folder,'src/assets-v2.json'),assets=JSON.parse(await readFile(file,'utf8'));
+ assets.paymentJs+='\n'+await read('upgrade/payment-live-ui.js');
+ await writeFile(file,JSON.stringify(assets));
+}

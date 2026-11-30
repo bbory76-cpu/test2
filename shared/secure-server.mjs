@@ -1,4 +1,4 @@
-import {makeWorker as legacyWorker,PLANS,HttpError,json,safeJson,sign,verify,cookies,cookie,readiness,input,paypalRequest,tossLookup,readTextLimited,firebaseReady,firebaseAuthRequest,fsGet,fsSet,fsCreateUnique} from './server.mjs';
+import {makeWorker as legacyWorker,PLANS,HttpError,json,safeJson,sign,verify,cookies,cookie,readiness,input,paypalRequest,tossLookup,readTextLimited,firebaseReady,firebaseAuthRequest,fsGet,fsSet,fsCreateUnique,paypalApprovalHost,paypalEnvironment} from './server.mjs';
 
 const SESSION_COOKIE='yh_session_v2',ORDER_COOKIE='yh_order_v2',AUTH_COOKIE='yh_fb_v2';
 const SESSION_AGE=180*86400,AUTH_AGE=7*86400;
@@ -40,7 +40,7 @@ async function fbSession(req,env,kind){
 
 function configured(env){
   const r=readiness(env);
-  const hasLedger=Boolean(env.DB||r.firestore);
+  const hasLedger=Boolean(env.DB||(paypalEnvironment(env)!=='live'&&r.firestore));
   return{toss:Boolean(hasLedger&&r.toss),paypal:Boolean(hasLedger&&r.paypal)};
 }
 
@@ -115,13 +115,15 @@ export function makeSecureWorker(assets){
           if(!authAlgo||!certUrl||!transmissionId||!transmissionSig||!transmissionTime||!event?.id){
             throw new HttpError('페이팔 웹훅 서명 헤더가 누락되었습니다.',401);
           }
+          let certificate;try{certificate=new URL(certUrl)}catch{throw new HttpError('웹훅 인증서 주소가 올바르지 않습니다.',401)}
+          if(certificate.protocol!=='https:'||!['api.paypal.com','api-m.paypal.com','api.sandbox.paypal.com','api-m.sandbox.paypal.com'].includes(certificate.hostname)||certificate.username||certificate.password)throw new HttpError('허용되지 않은 웹훅 인증서 주소입니다.',401);
           const verifyRes=await paypalRequest('/v1/notifications/verify-webhook-signature',env,'POST',{
             auth_algo:authAlgo,
             cert_url:certUrl,
             transmission_id:transmissionId,
             transmission_sig:transmissionSig,
             transmission_time:transmissionTime,
-            webhook_id:env.PAYPAL_WEBHOOK_ID,
+            webhook_id:paypalEnvironment(env)==='live'?env.PAYPAL_LIVE_WEBHOOK_ID:env.PAYPAL_WEBHOOK_ID,
             webhook_event:event
           });
           if(!verifyRes.ok||verifyRes.value?.verification_status!=='SUCCESS'){
@@ -135,7 +137,15 @@ export function makeSecureWorker(assets){
           }
           const eventType=String(event.event_type||'');
           const resource=event.resource||{};
-          const orderId=String(resource.custom_id||'');
+          let orderId=String(resource.custom_id||'');
+          // 실제 환불 이벤트에는 custom_id가 없을 수 있어 캡처 번호로 원 주문을 찾습니다.
+          if(!orderId&&env.DB){
+            let captureId=String(resource.supplementary_data?.related_ids?.capture_id||'');
+            if(!captureId){for(const link of resource.links||[]){if(link.rel!=='up')continue;try{const up=new URL(link.href);if(up.protocol==='https:'&&['api.paypal.com','api-m.paypal.com','api.sandbox.paypal.com','api-m.sandbox.paypal.com'].includes(up.hostname))captureId=up.pathname.match(/^\/v2\/payments\/captures\/([A-Za-z0-9_-]+)$/)?.[1]||''}catch{}}}
+            const providerOrder=String(resource.supplementary_data?.related_ids?.order_id||'');
+            const match=captureId?await env.DB.prepare('SELECT id FROM payment_orders_v2 WHERE payment_ref=? AND service=? AND provider=?').bind('paypal:'+captureId,assets.kind,'paypal').first():providerOrder?await env.DB.prepare('SELECT id FROM payment_orders_v2 WHERE provider_order=? AND service=? AND provider=?').bind(providerOrder,assets.kind,'paypal').first():null;
+            if(match)orderId=match.id;
+          }
           if(orderId&&/^yh2?_[a-f0-9]{16,64}$/i.test(orderId)){
             const now=Date.now();
             const d1Order=env.DB?await env.DB.prepare('SELECT * FROM payment_orders_v2 WHERE id=? AND service=? AND provider=?').bind(orderId,assets.kind,'paypal').first():null;
@@ -144,6 +154,7 @@ export function makeSecureWorker(assets){
             if(planId&&Object.hasOwn(PLANS,planId)){
               const plan=PLANS[planId];
               if(eventType==='PAYMENT.CAPTURE.COMPLETED'){
+                if(d1Order?.status==='revoked'||fsOrder?.status==='refunded')return secured(reply({received:true,ignored:'terminal_order'}),req);
                 const cur=resource.amount?.currency_code,val=resource.amount?.value;
                 if(cur==='USD'&&val===plan.usd){
                   const issued=Number(d1Order?.issued||fsOrder?.createdAt||now);
@@ -169,7 +180,8 @@ export function makeSecureWorker(assets){
                 if(r.firestore&&fsOrder){
                   await fsSet(env,'orders/'+encodeURIComponent(orderId),{...fsOrder,status:'refunded',refundedAt:now});
                   if(fsOrder.uid){
-                    await fsSet(env,'entitlements/'+encodeURIComponent(fsOrder.uid+'_'+assets.kind),{
+                    const existingEntitlement=await fsGet(env,'entitlements/'+encodeURIComponent(fsOrder.uid+'_'+assets.kind));
+                    if(!existingEntitlement||existingEntitlement.orderId===orderId)await fsSet(env,'entitlements/'+encodeURIComponent(fsOrder.uid+'_'+assets.kind),{
                       uid:fsOrder.uid,email:fsOrder.email||'',kind:assets.kind,plan:planId,planName:plan.name,
                       orderId,provider:'paypal',status:'refunded',expiresAt:0,updatedAt:now
                     });
@@ -195,6 +207,8 @@ export function makeSecureWorker(assets){
             service:assets.name,
             firebase:r.firebase,
             payments:configured(env),
+            paypalMode:paypalEnvironment(env),
+            firebaseStorage:r.firestore,
             user:fbUser?{uid:fbUser.uid,email:fbUser.email}:null,
             entitlement:ent
           },200,s?.cookie?[s.cookie]:[]);
@@ -214,6 +228,8 @@ export function makeSecureWorker(assets){
 
         if(path==='/api/auth/signup'||path==='/api/auth/login'){
           if(!r.firebaseAuth)throw new HttpError('Firebase 인증 설정이 아직 완료되지 않았습니다.',503);
+          const authSession=await session(req,env,assets.kind,true);
+          await limit(req,env,'auth:'+assets.kind,authSession?.value.sid||'anonymous');
           const body=await input(req);
           if(!body||Array.isArray(body)||typeof body!=='object')throw new HttpError('요청 형식을 확인해 주세요.');
           const email=String(body.email||'').trim().toLowerCase();
@@ -275,7 +291,7 @@ export function makeSecureWorker(assets){
             const href=result.value.links?.find(x=>['payer-action','approve'].includes(x.rel))?.href;
             let approve;
             try{approve=new URL(href)}catch{throw new HttpError('페이팔 주소를 확인할 수 없습니다.',502)}
-            if(approve.protocol!=='https:'||approve.hostname!=='www.sandbox.paypal.com'||approve.username||approve.password)throw new HttpError('페이팔 샌드박스 주소가 아닙니다.',502);
+            if(approve.protocol!=='https:'||approve.hostname!==paypalApprovalHost(env)||approve.username||approve.password)throw new HttpError('설정한 페이팔 결제 환경의 주소가 아닙니다.',502);
             order.providerOrder=result.value.id;
             if(env.DB){
               await env.DB.prepare('UPDATE payment_orders_v2 SET provider_order=? WHERE id=?').bind(order.providerOrder,order.id).run();
