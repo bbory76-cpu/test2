@@ -1,0 +1,22 @@
+{
+  "source_commit": "94098b6c22c05869954c8d0767b97962949bd435",
+  "date": "2026-11-30",
+  "database": "yahak-test2-orders",
+  "stencil": {
+    "url": "https://yahak-seonwork.bbory76.workers.dev",
+    "version_id": "5a264112-862e-4d63-a08a-3a0672c80768"
+  },
+  "video": {
+    "url": "https://yahak-videowork.bbory76.workers.dev",
+    "version_id": "550908f7-1870-4bf4-ab53-ab7c98948278"
+  },
+  "checks": {
+    "tests": "15 passed",
+    "github_ci": "succeeded",
+    "github_security_build": "succeeded",
+    "production_html_and_assets": "200",
+    "production_private_sources": "404",
+    "missing_payment_keys": "503",
+    "mobile_width": "390px, no horizontal overflow"
+  }
+}
