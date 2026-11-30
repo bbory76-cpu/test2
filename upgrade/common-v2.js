@@ -1,0 +1,4 @@
+// 사용자가 대본을 바꾼 뒤 예전 결과를 잘못 저장하지 않도록 안내합니다.
+if(APP_KIND==='video'){let changed=false;for(const id of ['topic','audience','tone','transcript'])document.querySelector('#'+id)?.addEventListener('input',()=>{changed=true;document.querySelector('#analysisMeta').textContent='입력 내용이 바뀌었습니다. 업로드 문구를 다시 만들어 주세요.'});document.querySelector('#generateBtn')?.addEventListener('click',()=>changed=false)}
+// 로컬 작업을 한 번에 지울 수 있게 개인정보 안내에 삭제 버튼을 제공합니다.
+const privacyDialog=document.querySelector('#legalDialog');if(privacyDialog){const button=document.createElement('button');button.type='button';button.className='btn';button.textContent='이 브라우저의 작업 기록 삭제';button.onclick=()=>{if(!window.confirm('저장한 작업함과 콘텐츠 캘린더를 삭제할까요? 이 작업은 되돌릴 수 없습니다.'))return;for(const key of ['stencil-history','video-history','video-calendar'])localStorage.removeItem(key);toast('이 브라우저의 작업 기록을 삭제했습니다.')};privacyDialog.append(button)}

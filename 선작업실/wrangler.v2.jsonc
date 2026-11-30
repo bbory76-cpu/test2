@@ -1,0 +1,22 @@
+{
+  "name": "yahak-seonwork",
+  "main": "worker/v2.mjs",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": true,
+  "assets": {
+    "directory": "../assets",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "yahak-test2-orders",
+      "database_id": "2a62ff3e-4bb7-4a21-9bda-5378b48dcf34",
+      "migrations_dir": "../upgrade/migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

@@ -1,11 +1,1 @@
-import {readFile,mkdir,writeFile,copyFile} from 'node:fs/promises';
-const assets=JSON.parse(await readFile(new URL('../src/assets.json',import.meta.url),'utf8'));
-const server=await readFile(new URL('../src/server.mjs',import.meta.url),'utf8');
-const bundle=server+'\nexport default makeWorker('+JSON.stringify(assets)+');\n';
-await mkdir(new URL('../dist/server/',import.meta.url),{recursive:true});
-await mkdir(new URL('../dist/.openai/',import.meta.url),{recursive:true});
-await mkdir(new URL('../worker/',import.meta.url),{recursive:true});
-await writeFile(new URL('../dist/server/index.js',import.meta.url),bundle);
-await writeFile(new URL('../worker/index.js',import.meta.url),bundle);
-await copyFile(new URL('../.openai/hosting.json',import.meta.url),new URL('../dist/.openai/hosting.json',import.meta.url));
-console.log('Built 영상작업실');
+import './build-v2.mjs';

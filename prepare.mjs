@@ -27,3 +27,6 @@ for(const c of configs){
   await writeFile(path.join(target,'src','README.ko.md'),`# ${c.name}\n\n한글 서비스. src/assets.json은 화면과 클라이언트 코드, src/server.mjs는 결제 서버입니다.\n\n빌드: npm run build (node scripts/build-app.mjs)\n검증: npm run validate (node scripts/validate-artifact.mjs)\nCloudflare 배포: npx wrangler deploy\n\n토스는 test_ck_/test_sk_ 키만 허용하며 페이팔 API 주소는 sandbox로 고정되어 있습니다. 결제 완료는 서버 confirm/capture API로 검증하고, 가격과 통화를 확인합니다. 서명된 주문 쿠키와 제공업체 멱등성 키로 재처리를 방지하며, 승인 완료 후 주문 쿠키는 즉시 폐기합니다. 이용권은 서명된 HttpOnly 쿠키로 현재 브라우저에 보관됩니다.\n`);
   console.log(c.folder+' prepared');
 }
+
+// 기존 생성기를 보존하고 마지막에 보안·디자인 보강판을 준비합니다.
+await import('./upgrade/prepare-v2.mjs');

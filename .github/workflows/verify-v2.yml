@@ -1,0 +1,20 @@
+name: 보강판 검증
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - name: 결제·권한 회귀 테스트
+        run: node --test tests/payments.test.mjs tests/security-v2.test.mjs
+      - name: 보강판 빌드 및 산출물 검증
+        run: node upgrade/build.mjs
