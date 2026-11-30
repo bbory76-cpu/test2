@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.dev.vars
+*.tar.gz
+node_modules/
+**/dist/
+.wrangler/
+.connect-ai-dev/
+data/
+*.sqlite
+.DS_Store

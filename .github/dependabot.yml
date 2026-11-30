@@ -1,0 +1,12 @@
+# Weekly pull requests that update npm packages and GitHub Actions. Each one runs CI; you merge.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

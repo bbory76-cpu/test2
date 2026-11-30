@@ -1,0 +1,35 @@
+# Tests on every push to main and every pull request, on Node 20, 22 and 24.
+# Made by connect-ai-developer. Actions are pinned to a commit; Dependabot keeps them current.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install
+        run: |
+          if [ -f package-lock.json ]; then npm ci --ignore-scripts
+          elif grep -q '"dependencies"' package.json; then npm install --ignore-scripts
+          else echo "no dependencies"; fi
+      - run: npm test
+  # one name to require in branch protection, whatever the Node versions above
+  ci-ok:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "all tests passed"

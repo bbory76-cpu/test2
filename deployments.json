@@ -1,0 +1,12 @@
+{
+  "cloudflare": {
+    "stencil": {
+      "worker": "yahak-seonwork",
+      "url": "https://yahak-seonwork.bbory76.workers.dev"
+    },
+    "video": {
+      "worker": "yahak-videowork",
+      "url": "https://yahak-videowork.bbory76.workers.dev"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "scripts": [
+    "https://widget.intercom.io/widget/m0aeawfc",
+    "https://www.googletagmanager.com/gtag/js?id=G-7FZMG9L02B&cx=c&gtm=4e6bi0h2",
+    "https://track.taja.ai/matomo.js",
+    "https://www.googletagmanager.com/gtm.js?id=GTM-54JSDMP",
+    "https://ajax.googleapis.com/ajax/libs/webfont/1.6.26/webfont.js",
+    "https://r.wdfl.co/rw.js",
+    "https://cdn.jsdelivr.net/npm/@flowbase-co/boosters-tooltip@1.1.2/dist/tooltip.js",
+    "https://widget.senja.io/widget/541e3d23-53c9-4859-9267-ba925c5d953d/platform.js",
+    "https://d3e54v103j8qbb.cloudfront.net/js/jquery-3.5.1.min.dc5e7f18c8.js?site=681a2f2788f59f8d6e8db1cb",
+    "https://cdn.prod.website-files.com/681a2f2788f59f8d6e8db1cb/js/tajaai.schunk.1a807f015b216e46.js",
+    "https://cdn.prod.website-files.com/681a2f2788f59f8d6e8db1cb/js/tajaai.schunk.c03b92a3bfdd30d4.js",
+    "https://cdn.prod.website-files.com/681a2f2788f59f8d6e8db1cb/js/tajaai.5b6fe1a5.22ad57b136d849be.js",
+    "https://consent.taja.ai/cookieconsent.umd.js",
+    "https://consent.taja.ai/taja-consent.js",
+    "https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092",
+    "https://cdn.flook.co/p/e1f4a576-f8b9-4177-ad1a-84949ed4209c.js",
+    "https://cdn.firstpromoter.com/fpr.js",
+    "https://cdn.optinly.net/v1/optinly.js"
+  ]
+}

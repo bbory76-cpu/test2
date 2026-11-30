@@ -1,0 +1,13 @@
+{
+  "name": "yahak-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:apps": "node prepare.mjs",
+    "build": "node prepare.mjs && node 선작업실/scripts/build-app.mjs && node 영상작업실/scripts/build-app.mjs",
+    "validate": "node 선작업실/scripts/validate-artifact.mjs && node 영상작업실/scripts/validate-artifact.mjs",
+    "test": "node --test tests/payments.test.mjs",
+    "dev": "node dev.mjs"
+  }
+}

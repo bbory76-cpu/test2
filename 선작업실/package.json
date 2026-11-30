@@ -1,0 +1,9 @@
+{
+  "name": "yahak-seonwork",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-app.mjs",
+    "validate": "node scripts/validate-artifact.mjs"
+  }
+}

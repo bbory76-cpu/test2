@@ -1,0 +1,48 @@
+# Every Monday 09:00 in Korea (00:00 UTC): install, test, npm audit, and one issue with the report.
+# It reads the code and writes one issue comment. It never pushes, merges or deploys.
+name: Weekly check
+on:
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install, test, audit
+        run: |
+          set +e
+          {
+            echo "## Weekly check $(date -u +%Y-%m-%d)"
+            echo
+            if [ -f package-lock.json ]; then npm ci --ignore-scripts > install.log 2>&1; echo "- install: exit $?"; else npm install --ignore-scripts --no-audit --no-fund > install.log 2>&1; echo "- install: exit $? (npm install, no package-lock.json)"; fi
+            npm test > test.log 2>&1; t=$?
+            if [ $t -eq 0 ]; then echo "- npm test: PASS"; else echo "- npm test: FAIL (exit $t)"; fi
+            if [ -f package-lock.json ]; then
+              npm audit --json > audit.json 2>/dev/null
+              node -e 'const v=(JSON.parse(require("fs").readFileSync("audit.json","utf8")).metadata||{}).vulnerabilities||{};console.log("- npm audit: critical "+(v.critical||0)+", high "+(v.high||0)+", moderate "+(v.moderate||0)+", low "+(v.low||0))' || echo "- npm audit: could not read"
+            else echo "- npm audit: no package-lock.json, nothing to audit"; fi
+            if [ $t -ne 0 ]; then echo; echo "<details><summary>test output, last 60 lines</summary>"; echo; echo '```'; tail -n 60 test.log; echo '```'; echo "</details>"; fi
+            echo
+            echo "Run \`care\` from connect-ai-developer on your computer for details (fixes come as a branch and a draft PR, merged only by you)."
+          } > report.md
+          cat report.md
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list --label weekly-check --state open --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file report.md
+          else
+            gh label create weekly-check --color D6892A --description "Weekly check report" 2>/dev/null || true
+            gh issue create --title "Weekly check" --label weekly-check --body-file report.md
+          fi
