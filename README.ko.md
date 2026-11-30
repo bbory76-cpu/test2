@@ -48,3 +48,7 @@ npx wrangler secret put PAYPAL_WEBHOOK_ID --config 선작업실/wrangler.toml
   - 선작업실: `https://yahak-seonwork.bbory76.workers.dev/api/webhooks/paypal`
   - 영상작업실: `https://yahak-videowork.bbory76.workers.dev/api/webhooks/paypal`
   - 구독 이벤트: `PAYMENT.CAPTURE.COMPLETED`, `PAYMENT.CAPTURE.REFUNDED`, `PAYMENT.CAPTURE.REVERSED`
+
+## 최신 연결 상태 (2026-11-30)
+
+위의 Sandbox 준비 안내 이후 **Firebase 실제 인증·Firestore와 PayPal Live 결제를 연결 완료**했습니다. 현재 배포본은 Live 환경이며 실제 주문 생성까지 확인했습니다. 사이트와 관리자 주소, 검증 범위 및 배포 버전은 [실서비스 연결 완료 기록](upgrade/실서비스-연결완료.md)을 확인하세요. 실제 금액 청구를 위한 승인 테스트는 수행하지 않았습니다.
