@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 모든 읽기/쓰기는 서버(Cloudflare Worker 서비스 계정)만 허용하고 브라우저 직접 접근은 전면 차단합니다.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

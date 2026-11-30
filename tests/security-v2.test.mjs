@@ -15,3 +15,54 @@ test('v2 applies durable rate limits to repeated payment creation',async()=>{con
 test('v2 refuses provider amount mismatch and grants no access',async()=>{const {env,sql}=setup(),s=await client(env),o=await order(env,s),original=globalThis.fetch;globalThis.fetch=async()=>Response.json({status:'DONE',orderId:o.data.orderId,totalAmount:1,currency:'KRW',paymentKey:'payment-test'});try{const r=await worker.fetch(request('/api/payments/confirm',{provider:'toss',orderId:o.data.orderId,amount:14900,paymentKey:'payment-test'},o.cookie),env);assert.equal(r.status,409);assert.equal(sql.prepare('SELECT status FROM payment_orders_v2').get().status,'pending')}finally{globalThis.fetch=original;sql.close()}});
 test('v2 accepts only PayPal sandbox, verifies capture and makes completed replay idempotent',async()=>{const {env,sql}=setup(),s=await client(env),original=globalThis.fetch;let id,wrong=true,captures=0;globalThis.fetch=async(url,opts)=>{assert.ok(url.startsWith('https://api-m.sandbox.paypal.com'));if(url.endsWith('/token'))return Response.json({access_token:'test'});if(url.endsWith('/v2/checkout/orders')){id=JSON.parse(opts.body).purchase_units[0].custom_id;return Response.json({id:'PP_TEST',links:[{rel:'payer-action',href:'https://www.sandbox.paypal.com/checkoutnow?token=PP_TEST'}]})}captures++;return Response.json({status:'COMPLETED',purchase_units:[{custom_id:id,payments:{captures:[{id:'CAPTURE_TEST',status:'COMPLETED',amount:{currency_code:'USD',value:wrong?'0.01':'11.90'}}]}}]})};try{const o=await order(env,s,'paypal'),body={provider:'paypal',token:'PP_TEST'};assert.equal((await worker.fetch(request('/api/payments/confirm',body,o.cookie),env)).status,409);wrong=false;assert.equal((await worker.fetch(request('/api/payments/confirm',body,o.cookie),env)).status,200);assert.equal((await worker.fetch(request('/api/payments/confirm',body,s),env)).status,200);assert.equal(captures,2)}finally{globalThis.fetch=original;sql.close()}});
 test('v2 rejects HTTP or foreign approval URLs from PayPal',async()=>{const {env,sql}=setup(),s=await client(env),original=globalThis.fetch;globalThis.fetch=async url=>url.endsWith('/token')?Response.json({access_token:'test'}):Response.json({id:'PP_TEST',links:[{rel:'payer-action',href:'http://www.sandbox.paypal.com/checkoutnow'}]});try{assert.equal((await worker.fetch(request('/api/orders',{provider:'paypal',plan:'pro'},s),env)).status,502)}finally{globalThis.fetch=original;sql.close()}});
+
+test('v2 integrates Firebase Auth, Firestore persistence, and PayPal Sandbox webhook with D1 ledger',async()=>{
+  const {env,sql}=setup();
+  const kp=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const derB64=Buffer.from(new Uint8Array(await crypto.subtle.exportKey('pkcs8',kp.privateKey))).toString('base64');
+  const fbEnv={...env,FIREBASE_PROJECT_ID:'yahak-v2-proj',FIREBASE_API_KEY:'fake-key',FIREBASE_CLIENT_EMAIL:'sa@yahak-v2-proj.iam.gserviceaccount.com',FIREBASE_PRIVATE_KEY:derB64,PAYPAL_WEBHOOK_ID:'WH-V2-1'};
+  const store=new Map();
+  const original=globalThis.fetch;
+  let localOrder='';
+  globalThis.fetch=async(url,opts)=>{
+    if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'tok',expires_in:3600});
+    if(url.startsWith('https://firestore.googleapis.com/v1/projects/yahak-v2-proj/databases/(default)/documents/')){
+      const rel=url.replace('https://firestore.googleapis.com/v1/projects/yahak-v2-proj/databases/(default)/documents/','');
+      const m=(opts?.method||'GET').toUpperCase();
+      if(m==='GET')return store.has(rel)?Response.json({fields:store.get(rel)}):new Response('{}',{status:404});
+      if(m==='PATCH'){const p=JSON.parse(opts.body);store.set(rel,p.fields);return Response.json({fields:p.fields})}
+      if(m==='POST'){const [col,qs]=rel.split('?');const k=col+'/'+new URLSearchParams(qs).get('documentId');if(store.has(k))return new Response('{}',{status:409});const p=JSON.parse(opts.body);store.set(k,p.fields);return Response.json({fields:p.fields})}
+    }
+    if(url.startsWith('https://identitytoolkit.googleapis.com/v1/accounts:signUp'))return Response.json({localId:'uid_v2',email:'v2@example.com'});
+    if(url==='https://api-m.sandbox.paypal.com/v1/oauth2/token')return Response.json({access_token:'pp-tok'});
+    if(url==='https://api-m.sandbox.paypal.com/v2/checkout/orders'){localOrder=JSON.parse(opts.body).purchase_units[0].custom_id;return Response.json({id:'PP_V2',links:[{rel:'payer-action',href:'https://www.sandbox.paypal.com/checkoutnow?token=PP_V2'}]})}
+    if(url.includes('/capture'))return Response.json({status:'COMPLETED',purchase_units:[{custom_id:localOrder,payments:{captures:[{id:'CAP_V2',status:'COMPLETED',amount:{currency_code:'USD',value:'11.90'}}]}}]});
+    if(url.endsWith('/verify-webhook-signature'))return Response.json({verification_status:'SUCCESS'});
+    throw new Error('Unexpected '+url);
+  };
+  try{
+    const s=await client(fbEnv);
+    // Unauthenticated order blocked when Firebase enabled
+    assert.equal((await worker.fetch(request('/api/orders',{provider:'paypal',plan:'pro'},s),fbEnv)).status,401);
+    // Signup & create PayPal order
+    const su=await worker.fetch(request('/api/auth/signup',{email:'v2@example.com',password:'pass1234'},s),fbEnv);
+    assert.equal(su.status,200);
+    const fbCookie=pair(su,'yh_fb_v2');
+    const ord=await worker.fetch(request('/api/orders',{provider:'paypal',plan:'pro'},s+'; '+fbCookie),fbEnv);
+    assert.equal(ord.status,200);
+    const ordCookie=pair(ord,'yh_order_v2');
+    const conf=await worker.fetch(request('/api/payments/confirm',{provider:'paypal',token:'PP_V2'},s+'; '+fbCookie+'; '+ordCookie),fbEnv);
+    assert.equal(conf.status,200);
+    assert.equal((await conf.json()).savedToFirebase,true);
+    assert.equal(store.get('entitlements/uid_v2_stencil').status.stringValue,'active');
+    // Refund webhook revokes both D1 and Firestore
+    const makeWh=()=>new Request(origin+'/api/webhooks/paypal',{method:'POST',headers:{'content-type':'application/json','paypal-auth-algo':'SHA256withRSA','paypal-cert-url':'https://api.sandbox.paypal.com/c','paypal-transmission-id':'t1','paypal-transmission-sig':'s1','paypal-transmission-time':new Date().toISOString()},body:JSON.stringify({id:'EV_REF_V2',event_type:'PAYMENT.CAPTURE.REFUNDED',resource:{id:'R1',custom_id:localOrder}})});
+    const whRes=await worker.fetch(makeWh(),fbEnv);
+    assert.equal(whRes.status,200);
+    assert.equal(store.get('entitlements/uid_v2_stencil').status.stringValue,'refunded');
+    assert.equal(sql.prepare('SELECT status FROM payment_orders_v2 WHERE id=?').get(localOrder).status,'revoked');
+    // Duplicate webhook ignored
+    const whDup=await worker.fetch(makeWh(),fbEnv);
+    assert.equal((await whDup.json()).duplicate,true);
+  }finally{globalThis.fetch=original;sql.close()}
+});
