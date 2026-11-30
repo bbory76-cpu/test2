@@ -18,3 +18,5 @@ jobs:
         run: node --test tests/payments.test.mjs tests/security-v2.test.mjs tests/paypal-live.test.mjs
       - name: 보강판 빌드 및 산출물 검증
         run: node upgrade/build.mjs
+      - name: 명암 없는 선 도안 회귀 테스트
+        run: node --test tests/stencil-lines.test.mjs

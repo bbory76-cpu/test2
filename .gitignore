@@ -10,3 +10,8 @@ node_modules/
 data/
 *.sqlite
 .DS_Store
+
+# 로컬 연동 비밀키 백업
+.end
+.end.*
+*.end

@@ -28,3 +28,10 @@ for(const folder of ['선작업실','영상작업실']){
  assets.paymentJs+='\n'+await read('upgrade/payment-live-ui.js');
  await writeFile(file,JSON.stringify(assets));
 }
+
+// 이전 도안 코드는 보존하고 마지막에 선 전용 변환기를 추가합니다.
+{
+ const file=path.join(root,'선작업실','src/assets-v2.json'),assets=JSON.parse(await readFile(file,'utf8'));
+ assets.js+='\n'+await read('upgrade/stencil-lines-v3.js');
+ await writeFile(file,JSON.stringify(assets));
+}
